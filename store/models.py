@@ -1,6 +1,5 @@
 from django.db import models
 from django.contrib.auth.models import User
-from django.utils import timezone
 import uuid
 
 class Category(models.Model):
@@ -14,7 +13,6 @@ class Category(models.Model):
 
     class Meta:
         verbose_name_plural = 'Categories'
-
 
 class Product(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='products')
@@ -31,7 +29,6 @@ class Product(models.Model):
     def __str__(self):
         return self.name
 
-
 class Cart(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
     session_key = models.CharField(max_length=40, null=True, blank=True)
@@ -44,7 +41,6 @@ class Cart(models.Model):
     def get_total_items(self):
         return sum(item.quantity for item in self.items.all())
 
-
 class CartItem(models.Model):
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
@@ -52,7 +48,6 @@ class CartItem(models.Model):
 
     def get_total(self):
         return self.product.price * self.quantity
-
 
 class Order(models.Model):
     STATUS_CHOICES = [
@@ -62,7 +57,6 @@ class Order(models.Model):
         ('EXPIRED', 'Expired'),
         ('CANCELLED', 'Cancelled'),
     ]
-
     order_id = models.CharField(max_length=100, unique=True, default=uuid.uuid4)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     email = models.EmailField()
@@ -70,20 +64,15 @@ class Order(models.Model):
     address = models.TextField()
     city = models.CharField(max_length=100)
     postal_code = models.CharField(max_length=20)
-    
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
-    
-    # Xendit payment data
     payment_request_id = models.CharField(max_length=100, blank=True, null=True)
     payment_method = models.CharField(max_length=50, blank=True, null=True)
-    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f'Order {self.order_id} - {self.status}'
-
 
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')

@@ -9,58 +9,48 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 
-from store.models import Order, OrderItem
+from store.models import Order
 from .models import PaymentLog
 
 logger = logging.getLogger(__name__)
+XENDIT_SECRET_API_KEY = settings.XENDIT_SECRET_API_KEY
 
-XENDIT_API_URL = "https://api.xendit.co"
-XENDIT_SECRET_KEY = settings.XENDIT_SECRET_API_KEY
-
+@login_required
 def initiate_payment(request, order_id):
     order = get_object_or_404(Order, id=order_id, user=request.user)
-    
     if order.status != 'PENDING':
-        messages.warning(request, 'This order is already processed')
+        messages.warning(request, 'This order is already processed.')
         return redirect('store:product_list')
     
-    # Buat Payment Request via Xendit API
-    reference_id = f"order-{order.order_id}-{uuid.uuid4().hex[:8]}"
-    
-    payload = {
-        "reference_id": reference_id,
-        "type": "PAY",
-        "country": "ID",
-        "currency": "IDR",
-        "request_amount": float(order.total_amount),
-        "capture_method": "AUTOMATIC",
-        "channel_code": "EWALLET",  # Ganti sesuai kebutuhan: OVO, DANA, LINKAJA, SHOPEEPAY, QRIS
-        "channel_properties": {
-            "success_return_url": settings.XENDIT_SUCCESS_URL,
-            "failure_return_url": settings.XENDIT_FAILURE_URL,
-        },
-        "description": f"Payment for Order #{order.order_id}",
-        "metadata": {
-            "order_id": str(order.order_id),
-            "user_id": str(order.user.id) if order.user else None
-        }
-    }
-    
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Basic {XENDIT_SECRET_KEY}"
-    }
-    
     try:
-        response = requests.post(
-            f"{XENDIT_API_URL}/payment_requests",
-            json=payload,
-            headers=headers
-        )
+        url = "https://api.xendit.co/v2/payment_requests"
+        headers = {
+            "Authorization": f"Basic {XENDIT_SECRET_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        reference_id = f"order-{order.order_id}-{uuid.uuid4().hex[:8]}"
+        payload = {
+            "reference_id": reference_id,
+            "type": "PAY",
+            "country": "ID",
+            "currency": "IDR",
+            "request_amount": float(order.total_amount),
+            "capture_method": "AUTOMATIC",
+            "channel_code": "EWALLET",  # Ganti jika perlu: OVO, DANA, SHOPEEPAY, LINKAJA
+            "channel_properties": {
+                "success_return_url": settings.XENDIT_SUCCESS_URL,
+                "failure_return_url": settings.XENDIT_FAILURE_URL,
+            },
+            "description": f"Payment for Order #{order.order_id}",
+            "metadata": {
+                "order_id": str(order.order_id),
+                "user_id": str(order.user.id) if order.user else None
+            }
+        }
+        response = requests.post(url, headers=headers, json=payload)
         response.raise_for_status()
         data = response.json()
-        
-        # Simpan log
+
         PaymentLog.objects.create(
             order=order,
             payment_request_id=data.get('payment_request_id', ''),
@@ -69,18 +59,16 @@ def initiate_payment(request, order_id):
             payment_method=data.get('channel_code', ''),
             raw_response=data
         )
-        
         order.payment_request_id = data.get('payment_request_id', '')
         order.payment_method = data.get('channel_code', '')
         order.save()
-        
-        # Cari redirect URL
+
+        actions = data.get('actions', [])
         redirect_url = None
-        for action in data.get('actions', []):
+        for action in actions:
             if action.get('type') == 'REDIRECT_CUSTOMER':
                 redirect_url = action.get('value')
                 break
-        
         if redirect_url:
             return redirect(redirect_url)
         else:
@@ -88,36 +76,35 @@ def initiate_payment(request, order_id):
                 'order': order,
                 'payment_response': data
             })
-            
     except requests.exceptions.RequestException as e:
         logger.error(f"Xendit API error: {e}")
         messages.error(request, f'Payment initialization failed: {str(e)}')
+        return redirect('store:checkout')
+    except Exception as e:
+        logger.error(f"Unexpected error: {e}")
+        messages.error(request, 'An unexpected error occurred')
         return redirect('store:checkout')
 
 def payment_success(request):
     payment_request_id = request.GET.get('payment_request_id')
     if payment_request_id:
-        # Verifikasi status ke Xendit
-        headers = {"Authorization": f"Basic {XENDIT_SECRET_KEY}"}
         try:
-            resp = requests.get(
-                f"{XENDIT_API_URL}/payment_requests/{payment_request_id}",
-                headers=headers
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                status = data.get('status')
-                order = Order.objects.filter(payment_request_id=payment_request_id).first()
-                if order and status == 'SUCCEEDED':
-                    order.status = 'PAID'
-                    order.save()
-                    PaymentLog.objects.filter(order=order, payment_request_id=payment_request_id).update(status='SUCCEEDED')
-                    messages.success(request, 'Payment successful! Thank you for your order.')
-                elif order:
-                    messages.info(request, f'Payment status: {status}')
+            url = f"https://api.xendit.co/v2/payment_requests/{payment_request_id}"
+            headers = {"Authorization": f"Basic {XENDIT_SECRET_API_KEY}"}
+            response = requests.get(url, headers=headers)
+            response.raise_for_status()
+            data = response.json()
+            status = data.get('status')
+            order = Order.objects.filter(payment_request_id=payment_request_id).first()
+            if order and status == 'SUCCEEDED':
+                order.status = 'PAID'
+                order.save()
+                PaymentLog.objects.filter(order=order, payment_request_id=payment_request_id).update(status='SUCCEEDED')
+                messages.success(request, 'Payment successful! Thank you for your order.')
+            elif order:
+                messages.info(request, f'Payment status: {status}')
         except Exception as e:
             logger.error(f"Error verifying payment: {e}")
-    
     return render(request, 'payment/success.html')
 
 def payment_failure(request):
@@ -135,18 +122,14 @@ def payment_failure(request):
 def payment_webhook(request):
     if request.method != 'POST':
         return HttpResponse('Method not allowed', status=405)
-    
     try:
         payload = json.loads(request.body)
         logger.info(f"Webhook received: {payload}")
-        
         event_type = payload.get('event_type')
         data = payload.get('data', {})
-        
         if event_type in ['PAYMENT_REQUEST.SUCCEEDED', 'PAYMENT_REQUEST.FAILED', 'PAYMENT_REQUEST.EXPIRED']:
             payment_request_id = data.get('id') or data.get('payment_request_id')
             status = data.get('status')
-            
             if payment_request_id:
                 order = Order.objects.filter(payment_request_id=payment_request_id).first()
                 if order:
@@ -159,9 +142,7 @@ def payment_webhook(request):
                     order.save()
                     PaymentLog.objects.filter(order=order, payment_request_id=payment_request_id).update(status=status)
                     logger.info(f"Order {order.order_id} updated to {order.status}")
-        
         return JsonResponse({'status': 'ok'})
-        
     except json.JSONDecodeError:
         logger.error("Invalid JSON payload")
         return JsonResponse({'status': 'error', 'message': 'Invalid JSON'}, status=400)

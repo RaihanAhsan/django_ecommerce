@@ -7,12 +7,10 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv('SECRET_KEY')
-DEBUG = os.getenv('DEBUG', 'False') == 'True'
-
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-default-key-change-this')
+DEBUG = os.getenv('DEBUG', 'True') == 'True'
 ALLOWED_HOSTS = ['*']
 
-# Application definition
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -20,7 +18,6 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    # Custom apps
     'store',
     'payment',
 ]
@@ -55,7 +52,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'ecommerce.wsgi.application'
 
-# Database
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -85,8 +81,8 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Xendit Configuration
-XENDIT_SECRET_API_KEY = os.getenv('XENDIT_SECRET_API_KEY')
-XENDIT_PUBLIC_API_KEY = os.getenv('XENDIT_PUBLIC_API_KEY')
-XENDIT_CALLBACK_URL = os.getenv('XENDIT_CALLBACK_URL')
-XENDIT_SUCCESS_URL = os.getenv('XENDIT_SUCCESS_URL')
-XENDIT_FAILURE_URL = os.getenv('XENDIT_FAILURE_URL')
+XENDIT_SECRET_API_KEY = os.getenv('XENDIT_SECRET_API_KEY', '')
+XENDIT_PUBLIC_API_KEY = os.getenv('XENDIT_PUBLIC_API_KEY', '')
+XENDIT_CALLBACK_URL = os.getenv('XENDIT_CALLBACK_URL', 'http://localhost:8000/payment/webhook/')
+XENDIT_SUCCESS_URL = os.getenv('XENDIT_SUCCESS_URL', 'http://localhost:8000/payment/success/')
+XENDIT_FAILURE_URL = os.getenv('XENDIT_FAILURE_URL', 'http://localhost:8000/payment/failure/')
