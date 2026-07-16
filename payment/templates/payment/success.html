@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+
+{% block title %}Payment Successful{% endblock %}
+
+{% block content %}
+<div class="text-center py-5">
+    <i class="bi bi-check-circle-fill text-success" style="font-size: 5rem;"></i>
+    <h1 class="mt-3">Payment Successful!</h1>
+    <p class="lead">Thank you for your order. We will process it shortly.</p>
+    <a href="{% url 'store:product_list' %}" class="btn btn-primary mt-3">Continue Shopping</a>
+</div>
+{% endblock %}

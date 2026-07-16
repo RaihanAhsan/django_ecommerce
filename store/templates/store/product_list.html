@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block title %}Products{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-3">
+        <h4>Categories</h4>
+        <ul class="list-group">
+            <li class="list-group-item">
+                <a href="{% url 'store:product_list' %}" class="text-decoration-none">All</a>
+            </li>
+            {% for category in categories %}
+            <li class="list-group-item">
+                <a href="?category={{ category.slug }}" class="text-decoration-none">
+                    {{ category.name }}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    <div class="col-md-9">
+        <div class="row">
+            {% for product in products %}
+            <div class="col-md-4 mb-4">
+                <div class="card h-100">
+                    {% if product.image %}
+                    <img src="{{ product.image.url }}" class="card-img-top" alt="{{ product.name }}" style="height: 200px; object-fit: cover;">
+                    {% endif %}
+                    <div class="card-body">
+                        <h5 class="card-title">{{ product.name }}</h5>
+                        <p class="card-text text-truncate">{{ product.description }}</p>
+                        <p class="card-text fw-bold">Rp {{ product.price|floatformat:0 }}</p>
+                        <a href="{% url 'store:product_detail' product.slug %}" class="btn btn-primary btn-sm">View</a>
+                        <button class="btn btn-success btn-sm add-to-cart" data-product-id="{{ product.id }}">
+                            <i class="bi bi-cart-plus"></i> Add
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12">
+                <p class="text-center">No products available.</p>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.add-to-cart').forEach(button => {
+    button.addEventListener('click', function() {
+        const productId = this.dataset.productId;
+        fetch(`/cart/add/${productId}/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+            },
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById('cart-count').textContent = data.total_items;
+                alert(data.message);
+            }
+        });
+    });
+});
+</script>
+{% endblock %}
